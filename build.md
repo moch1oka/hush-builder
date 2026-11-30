@@ -3,8 +3,8 @@ Instagram-Hush: 456.0.0.53.78
 Messenger-Hush: 588.1.0.66.98  
 Threads-Hush: 455.0.0.55.72  
 
-Patches: SysAdminDoc/Hushfacebook/patches-0.25.0.mpp  
-[Changelog](https://github.com/SysAdminDoc/Hushfacebook/releases/tag/v0.25.0)
+Patches: SysAdminDoc/Hushfacebook/patches-0.26.0.mpp  
+[Changelog](https://github.com/SysAdminDoc/Hushfacebook/releases/tag/v0.26.0)
 
 CLI: MorpheApp/morphe-cli/morphe-desktop-2.4.0-all.jar  
 Patches: SysAdminDoc/HushGram/patches-0.0.22.mpp  
