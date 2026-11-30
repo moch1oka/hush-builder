@@ -820,18 +820,43 @@ build_rv() {
 		fi
 		if [ "$pkg_name" = "com.facebook.katana" ]; then
 			if unzip -l "$stock_apk" "assets/secondary-program-dex-jars/store-0.dex.spo" 2>/dev/null | grep -q "store-0.dex.spo"; then
-				local fb_vc=${args[version_code]:-707615136}
-				pr "Facebook build has secondary-program-dex-jars/store-0.dex.spo (Android 9 build). Downloading Android 11+ build (build code ${fb_vc})..."
-				local fb_tmp
-				fb_tmp=$(mktemp -d -p "$TEMP_DIR")
-				local fb_xapk="${fb_tmp}/fb.xapk"
-				if curl -fsSL -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36" \
-					"https://d.apkpure.net/b/XAPK/com.facebook.katana?versionCode=${fb_vc}" -o "$fb_xapk" && [ -s "$fb_xapk" ]; then
-					if head -c 2 "$fb_xapk" | grep -q "PK"; then
-						merge_splits "$fb_xapk" "$stock_apk"
+				local fb_vc=${args[version_code]:-}
+				if [ -n "$fb_vc" ]; then
+					pr "Facebook build has store-0.dex.spo (Android 9 build). Trying configured versionCode ${fb_vc} from APKPure CDN..."
+					local fb_tmp
+					fb_tmp=$(mktemp -d -p "$TEMP_DIR")
+					local fb_xapk="${fb_tmp}/fb.xapk"
+					if curl -fsSL -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36" \
+						"https://d.apkpure.net/b/XAPK/com.facebook.katana?versionCode=${fb_vc}" -o "$fb_xapk" && [ -s "$fb_xapk" ]; then
+						if head -c 2 "$fb_xapk" | grep -q "PK"; then
+							merge_splits "$fb_xapk" "$stock_apk"
+						fi
+					fi
+					rm -rf "$fb_tmp"
+				fi
+				if unzip -l "$stock_apk" "assets/secondary-program-dex-jars/store-0.dex.spo" 2>/dev/null | grep -q "store-0.dex.spo"; then
+					pr "Facebook build has Superpack DEX store (store-0.dex.spo). Unpacking with Hushfacebook desktop unpacker..."
+					local unpack_repo="$TEMP_DIR/hushfacebook-unpacker"
+					if [ ! -f "$unpack_repo/scripts/superpack-unpack.ps1" ]; then
+						if ! git clone --depth 1 https://github.com/SysAdminDoc/Hushfacebook.git "$unpack_repo"; then
+							epr "Failed to clone SysAdminDoc/Hushfacebook for Superpack unpacker"
+							return 0
+						fi
+					fi
+					if ! command -v pwsh >/dev/null 2>&1; then
+						epr "pwsh is required to run superpack-unpack.ps1"
+						return 0
+					fi
+					local unpacked_apk="${stock_apk}.unpacked.apk"
+					if pwsh -NoProfile -File "$unpack_repo/scripts/superpack-unpack.ps1" -Desktop -Java "$(command -v java)" -InputPath "$stock_apk" -OutputPath "$unpacked_apk" && [ -s "$unpacked_apk" ]; then
+						mv -f "$unpacked_apk" "$stock_apk"
+						pr "Successfully unpacked Facebook Superpack DEX store"
+					else
+						rm -f "$unpacked_apk"
+						epr "Failed to unpack Facebook Superpack DEX store"
+						return 0
 					fi
 				fi
-				rm -rf "$fb_tmp"
 			fi
 		fi
 	fi
