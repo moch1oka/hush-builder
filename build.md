@@ -1,3 +1,4 @@
+Facebook-Hush: 588.0.0.42.55  
 Instagram-Hush: 456.0.0.53.78  
 Messenger-Hush: 588.1.0.66.98  
 Threads-Hush: 455.0.0.55.72  
