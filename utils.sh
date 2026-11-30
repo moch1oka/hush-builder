@@ -5,7 +5,7 @@ CWD=$(pwd)
 TEMP_DIR="temp"
 BIN_DIR="bin"
 BUILD_DIR="build"
-DL_SRCS=("direct" "archive" "apkpure" "apkmirror")
+DL_SRCS=("direct" "androidpot" "archive" "apkpure" "apkmirror")
 
 if [ "${GITHUB_TOKEN-}" ]; then GH_HEADER="Authorization: token ${GITHUB_TOKEN}"; else GH_HEADER=; fi
 NEXT_VER_CODE=${NEXT_VER_CODE:-$(date +'%Y%m%d')}
@@ -578,6 +578,45 @@ get_archive_resp() {
 get_archive_vers() { sed 's/^[^-]*-//;s/-\(all\|arm64-v8a\|arm-v7a\)\.\(apk\|apkm\)//g' <<<"$__ARCHIVE_RESP__"; }
 get_archive_pkg_name() { echo "$__ARCHIVE_PKG_NAME__"; }
 
+# -------------------- androidpot --------------------
+get_androidpot_resp() { return 0; }
+get_androidpot_pkg_name() { echo "$pkg_name"; }
+get_androidpot_vers() { echo ""; }
+dl_androidpot() {
+	local _url=$1 version=$2 output=$3 arch=$4 _dpi=$5
+	local ap_arch="arm64"
+	if [ "$arch" = "arm-v7a" ]; then ap_arch="armeabi-v7a"; fi
+	pr "Downloading with androidpot: ${pkg_name}@${version} (${ap_arch})"
+	local vers_html dl_path dl_dir dl_file
+	vers_html=$(curl -fsSL -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36" \
+		"https://androidpot.net/apps/${pkg_name}/versions") || return 1
+	dl_path=$(grep -oE "href=\"/apps/${pkg_name}/download/[0-9]+\"[^>]*aria-label=\"[^\"]*${version}[^\"]*\"" <<<"$vers_html" | head -1 | sed -E 's/^href="([^"]+)".*/\1/')
+	if [ -z "$dl_path" ]; then
+		epr "Could not find version '${version}' for '${pkg_name}' on androidpot"
+		return 1
+	fi
+	dl_dir=$(mktemp -d -p "$TEMP_DIR")
+	dl_file="${dl_dir}/${pkg_name}.xapk"
+	pr "Fetching ${dl_path}/file?arch=${ap_arch} from androidpot..."
+	if ! curl -fsSL -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36" \
+		"https://androidpot.net${dl_path}/file?arch=${ap_arch}" -o "$dl_file" || [ ! -s "$dl_file" ]; then
+		rm -rf "$dl_dir"
+		epr "androidpot download failed for ${pkg_name}@${version}"
+		return 1
+	fi
+	if ! head -c 2 "$dl_file" | grep -q "PK"; then
+		rm -rf "$dl_dir"
+		epr "androidpot returned a non-zip file for ${pkg_name}@${version}"
+		return 1
+	fi
+	if ! merge_splits "$dl_file" "$output"; then
+		rm -rf "$dl_dir"
+		return 1
+	fi
+	rm -rf "$dl_dir"
+	[ -f "$output" ]
+}
+
 # -------------------- apkpure (apkeep) --------------------
 get_apkpure_resp() { return 0; }
 get_apkpure_pkg_name() { echo "$pkg_name"; }
@@ -706,7 +745,6 @@ build_rv() {
 	local arch_f="${arch// /}"
 
 	local p_patcher_args=()
-	local fb_unpacked=false
 	if [ "${args[excluded_patches]}" ]; then p_patcher_args+=("$(join_args "${args[excluded_patches]}" -d)"); fi
 	if [ "${args[included_patches]}" ]; then p_patcher_args+=("$(join_args "${args[included_patches]}" -e)"); fi
 	[ "${args[exclusive_patches]}" = true ] && p_patcher_args+=("--exclusive")
@@ -852,7 +890,6 @@ build_rv() {
 					local unpacked_apk="${stock_apk}.unpacked.apk"
 					if pwsh -NoProfile -File "$unpack_repo/scripts/superpack-unpack.ps1" -Desktop -Java "$(command -v java)" -InputPath "$stock_apk" -OutputPath "$unpacked_apk" && [ -s "$unpacked_apk" ]; then
 						mv -f "$unpacked_apk" "$stock_apk"
-						fb_unpacked=true
 						pr "Successfully unpacked Facebook Superpack DEX store"
 					else
 						rm -f "$unpacked_apk"
@@ -981,9 +1018,6 @@ build_rv() {
 		fi
 
 		local apk_output="${BUILD_DIR}/${app_name_l}-${rv_brand_f}-v${version_f}-${arch_f}.apk"
-		if [ "$fb_unpacked" = true ]; then
-			patcher_args+=("--continue-on-error")
-		fi
 		if [ "${NORB:-}" != true ] || { [ ! -f "$patched_apk" ] && [ ! -f "$apk_output" ]; }; then
 			if ! patch_apk "$stock_apk_to_patch" "$patched_apk" "${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}"; then
 				epr "Building '${table}' failed!"
