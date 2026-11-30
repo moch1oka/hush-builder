@@ -706,6 +706,7 @@ build_rv() {
 	local arch_f="${arch// /}"
 
 	local p_patcher_args=()
+	local fb_unpacked=false
 	if [ "${args[excluded_patches]}" ]; then p_patcher_args+=("$(join_args "${args[excluded_patches]}" -d)"); fi
 	if [ "${args[included_patches]}" ]; then p_patcher_args+=("$(join_args "${args[included_patches]}" -e)"); fi
 	[ "${args[exclusive_patches]}" = true ] && p_patcher_args+=("--exclusive")
@@ -851,6 +852,7 @@ build_rv() {
 					local unpacked_apk="${stock_apk}.unpacked.apk"
 					if pwsh -NoProfile -File "$unpack_repo/scripts/superpack-unpack.ps1" -Desktop -Java "$(command -v java)" -InputPath "$stock_apk" -OutputPath "$unpacked_apk" && [ -s "$unpacked_apk" ]; then
 						mv -f "$unpacked_apk" "$stock_apk"
+						fb_unpacked=true
 						pr "Successfully unpacked Facebook Superpack DEX store"
 					else
 						rm -f "$unpacked_apk"
@@ -979,6 +981,9 @@ build_rv() {
 		fi
 
 		local apk_output="${BUILD_DIR}/${app_name_l}-${rv_brand_f}-v${version_f}-${arch_f}.apk"
+		if [ "$fb_unpacked" = true ]; then
+			patcher_args+=("--continue-on-error")
+		fi
 		if [ "${NORB:-}" != true ] || { [ ! -f "$patched_apk" ] && [ ! -f "$apk_output" ]; }; then
 			if ! patch_apk "$stock_apk_to_patch" "$patched_apk" "${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}"; then
 				epr "Building '${table}' failed!"
