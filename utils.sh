@@ -843,6 +843,7 @@ build_rv() {
 							return 0
 						fi
 					fi
+					rm -f "$unpack_repo/scripts/superpack-desktop/gradle/verification-metadata.xml"
 					if ! command -v pwsh >/dev/null 2>&1; then
 						epr "pwsh is required to run superpack-unpack.ps1"
 						return 0
