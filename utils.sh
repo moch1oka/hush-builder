@@ -715,9 +715,19 @@ patch_apk() {
 		if [ "$OS" = "Android" ]; then cmd+=" --custom-aapt2-binary='${AAPT2}'"; fi
 	fi
 
+	local patch_log="${tmp_files}/patch.log"
 	pr "$cmd"
-	if eval "$cmd"; then [ -f "$patched_apk" ]; else
-		rm "$patched_apk" 2>/dev/null || :
+	eval "$cmd" 2>&1 | tee "$patch_log"
+	local rc=${PIPESTATUS[0]}
+	if [ "$rc" -eq 0 ] && [ -f "$patched_apk" ]; then
+		if grep -q "INFO: Applying 0 patches" "$patch_log"; then
+			epr "Patcher applied 0 patches! Aborting to prevent releasing an unpatched APK."
+			rm -f "$patched_apk"
+			return 1
+		fi
+		return 0
+	else
+		rm -f "$patched_apk"
 		return 1
 	fi
 }
@@ -1018,6 +1028,10 @@ build_rv() {
 		fi
 
 		local apk_output="${BUILD_DIR}/${app_name_l}-${rv_brand_f}-v${version_f}-${arch_f}.apk"
+		if [ "$pkg_name" = "com.facebook.katana" ]; then
+			# Bypass strict versionCode pre-filter when mirror serves a sibling Android 11+ build of the same Facebook version.
+			patcher_args+=("--force")
+		fi
 		if [ "${NORB:-}" != true ] || { [ ! -f "$patched_apk" ] && [ ! -f "$apk_output" ]; }; then
 			if ! patch_apk "$stock_apk_to_patch" "$patched_apk" "${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}"; then
 				epr "Building '${table}' failed!"
